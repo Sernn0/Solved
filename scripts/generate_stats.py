@@ -1,411 +1,537 @@
 #!/usr/bin/env python3
-"""Generate overall problem-solving stats SVGs for README from local solutions."""
+"""풀이 폴더(README의 티어·분류·제출 일자)를 읽어 README용 통계 SVG를 생성한다.
+
+- 표준 라이브러리만 사용 (matplotlib 등 불필요)
+- 모든 SVG는 라이트/다크 배경 모두에서 읽히는 중간 톤 색 + 반투명 선을 사용
+- 시계열 차트(진행 그래프, 활동 히트맵)는 최근 12개월 롤링 윈도우로 고정되어 축이 무한히 늘어나지 않는다
+"""
 
 import json
+import math
+import re
+import subprocess
 import os
-import tempfile
-from datetime import datetime, timedelta
+from collections import Counter
+from datetime import date, datetime, timedelta
 from pathlib import Path
+from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo
-
-os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "problem-stats-matplotlib"))
-os.environ.setdefault("XDG_CACHE_HOME", str(Path(tempfile.gettempdir()) / "problem-stats-cache"))
-
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.dates as mdates
-import matplotlib.pyplot as plt
-import numpy as np
-from matplotlib.patches import FancyBboxPatch
-
-plt.rcParams.update({
-    "font.family": "monospace",
-    "font.monospace": ["JetBrains Mono", "Menlo", "Courier New", "DejaVu Sans Mono"],
-})
 
 HANDLE = "sernn"
 REPO_ROOT = Path(__file__).parent.parent
-DATA_FILE = REPO_ROOT / "data" / "problem_history.json"
 ASSETS_DIR = REPO_ROOT / "assets"
+DATA_FILE = REPO_ROOT / "data" / "problems.json"
 SOLUTION_ROOTS = {
     "Baekjoon": REPO_ROOT / "백준",
     "Programmers": REPO_ROOT / "프로그래머스",
 }
-
-ASSETS_DIR.mkdir(exist_ok=True)
-
-CANVAS_W = 9.6
-CONTENT_L = 0.08
-CONTENT_R = 0.98
+WINDOW_DAYS = 365          # 시계열 차트가 보여 주는 최대 기간
+TODAY = datetime.now(ZoneInfo("Asia/Seoul")).date()
 
 EXT_TO_LANG = {
-    "cs": "C#",
-    "py": "Python",
-    "c": "C",
-    "cpp": "C++",
-    "java": "Java",
-    "js": "JavaScript",
-    "kt": "Kotlin",
-    "rb": "Ruby",
-    "swift": "Swift",
-    "go": "Go",
-    "rs": "Rust",
-    "ts": "TypeScript",
-    "scala": "Scala",
-    "php": "PHP",
-    "hs": "Haskell",
-    "lua": "Lua",
-    "pl": "Perl",
-    "r": "R",
-    "sh": "Bash",
+    "cs": "C#", "py": "Python", "c": "C", "cpp": "C++", "cc": "C++", "java": "Java",
+    "js": "JavaScript", "kt": "Kotlin", "rb": "Ruby", "swift": "Swift", "go": "Go",
+    "rs": "Rust", "ts": "TypeScript", "scala": "Scala", "php": "PHP", "hs": "Haskell",
+    "lua": "Lua", "pl": "Perl", "r": "R", "sh": "Bash",
 }
-
 LANG_COLOR = {
-    "C#": "#9B4F96",
-    "Python": "#3572A5",
-    "C": "#6E6E6E",
-    "C++": "#F34B7D",
-    "Java": "#B07219",
-    "JavaScript": "#F1E05A",
-    "Kotlin": "#A97BFF",
-    "Ruby": "#701516",
-    "Swift": "#F05138",
-    "Go": "#00ADD8",
-    "Rust": "#DEA584",
-    "TypeScript": "#3178C6",
-    "Scala": "#C22D40",
-    "PHP": "#4F5D95",
-    "Haskell": "#5E5086",
-    "Lua": "#000080",
-    "Perl": "#0298C3",
-    "R": "#198CE7",
-    "Bash": "#89E051",
-    "Other": "#8A8A8A",
+    "C#": "#9B4F96", "Python": "#3572A5", "C": "#7C8798", "C++": "#F34B7D",
+    "Java": "#B07219", "JavaScript": "#F1E05A", "Kotlin": "#A97BFF", "Ruby": "#CC342D",
+    "Swift": "#F05138", "Go": "#00ADD8", "Rust": "#DEA584", "TypeScript": "#3178C6",
+    "Scala": "#C22D40", "PHP": "#4F5D95", "Haskell": "#5E5086", "Lua": "#3B6FD4",
+    "Perl": "#0298C3", "R": "#198CE7", "Bash": "#89E051", "Other": "#8A8A8A",
 }
+PLATFORM_COLOR = {"Baekjoon": "#0076C0", "Programmers": "#00A98F"}
 
-PLATFORM_COLOR = {
-    "Baekjoon": "#0076C0",
-    "Programmers": "#00A98F",
+# solved.ac 티어 순서 (낮음 → 높음) 와 색
+METALS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Ruby"]
+METAL_COLOR = {
+    "Bronze": "#AD5600", "Silver": "#7C8CA0", "Gold": "#EC9A00",
+    "Platinum": "#27E2A4", "Diamond": "#00B4FC", "Ruby": "#FF0062", "Unrated": "#8A94A6",
 }
+ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5}
 
-C_TEXT = "#344054"
-C_MUTED = "#667085"
-C_ACCENT = "#4F46E5"
-C_LIGHT = "#D0D5DD"
-C_GRID = "#EAECF0"
+# 라이트/다크 공통 팔레트 (대비 ~4:1)
+C_TEXT = "#6B7888"
+C_MUTED = "#7C8898"
+C_ACCENT = "#6366F1"
+C_LINE = "#8B95A5"   # 항상 stroke-opacity / fill-opacity 와 함께 사용
+FONT = "ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace"
+
+W = 880  # 모든 이미지의 공통 폭
+
+
+# ───────────────────────────── 데이터 수집 ─────────────────────────────
+
+DATE_RE = re.compile(r"(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일")
 
 
 def solution_files(root: Path) -> list[Path]:
     if not root.exists():
         return []
     return sorted(
-        path
-        for path in root.rglob("*")
-        if path.is_file() and path.suffix.lstrip(".").lower() in EXT_TO_LANG
+        p for p in root.rglob("*")
+        if p.is_file() and p.suffix.lstrip(".").lower() in EXT_TO_LANG
     )
 
 
-def collect_stats() -> dict:
-    platforms: dict[str, int] = {}
-    lang_counts: dict[str, int] = {}
-    solution_file_count = 0
+def git_first_added_dates() -> dict[str, date]:
+    """README 에 제출 일자가 없을 때를 대비한 보조값: 파일이 처음 커밋된 날짜(KST)."""
+    env = {**os.environ, "TZ": "Asia/Seoul"}
+    try:
+        out = subprocess.run(
+            ["git", "-c", "core.quotepath=false", "log", "--diff-filter=A", "--name-only",
+             "--format=@@%ad", "--date=format-local:%Y-%m-%d"],
+            cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return {}
+    first: dict[str, date] = {}
+    current = None
+    for ln in out.splitlines():
+        if ln.startswith("@@"):
+            current = date.fromisoformat(ln[2:])
+        elif ln and current and (ln not in first or current < first[ln]):
+            first[ln] = current
+    return first
 
+
+def section(text_: str, title: str) -> str:
+    m = re.search(rf"^###\s*{title}\s*\n+(.*?)(?=\n###|\Z)", text_, re.S | re.M)
+    return m.group(1).strip() if m else ""
+
+
+def parse_tier(platform: str, text_: str) -> str:
+    m = re.match(r"#\s*\[([^\]]+)\]", text_)
+    label = m.group(1).strip() if m else ""
+    if platform == "Programmers":
+        lv = re.search(r"level\s*(\d+)", label, re.I)
+        return f"Lv.{lv.group(1)}" if lv else "Unrated"
+    return label if label.split(" ")[0] in METALS else "Unrated"
+
+
+def collect_problems() -> list[dict]:
+    added = git_first_added_dates()
+    problems = []
     for platform, root in SOLUTION_ROOTS.items():
-        files = solution_files(root)
-        problem_dirs = {path.parent for path in files}
-        platforms[platform] = len(problem_dirs)
-        solution_file_count += len(files)
+        by_dir: dict[Path, list[Path]] = {}
+        for f in solution_files(root):
+            by_dir.setdefault(f.parent, []).append(f)
 
-        for path in files:
-            lang = EXT_TO_LANG.get(path.suffix.lstrip(".").lower(), "Other")
-            lang_counts[lang] = lang_counts.get(lang, 0) + 1
+        for directory, files in sorted(by_dir.items()):
+            readme = directory / "README.md"
+            body = readme.read_text(encoding="utf-8", errors="ignore") if readme.exists() else ""
+
+            m = DATE_RE.search(section(body, "제출 일자"))
+            if m:
+                solved_on = date(int(m[1]), int(m[2]), int(m[3]))
+            else:
+                rels = [added.get(f.relative_to(REPO_ROOT).as_posix()) for f in files]
+                solved_on = min((d for d in rels if d), default=TODAY)
+
+            tags = [t.strip() for t in section(body, "분류").split(",") if t.strip()] \
+                if platform == "Baekjoon" else []
+            langs = sorted({EXT_TO_LANG[f.suffix.lstrip(".").lower()] for f in files})
+
+            problems.append({
+                "platform": platform,
+                "path": directory.relative_to(REPO_ROOT).as_posix(),
+                "tier": parse_tier(platform, body),
+                "tags": tags,
+                "date": solved_on.isoformat(),
+                "languages": langs,
+                "files": len(files),
+            })
+    problems.sort(key=lambda p: (p["date"], p["path"]))
+    return problems
+
+
+def tier_rank(tier: str) -> int:
+    """Baekjoon 티어를 비교 가능한 정수로 (Bronze V=0 … Ruby I=29). 파싱 실패는 -1."""
+    parts = tier.split(" ")
+    if len(parts) == 2 and parts[0] in METALS and parts[1] in ROMAN:
+        return METALS.index(parts[0]) * 5 + (5 - ROMAN[parts[1]])
+    return -1
+
+
+def rank_to_tier(rank: int) -> str:
+    return f"{METALS[rank // 5]} {['V', 'IV', 'III', 'II', 'I'][rank % 5]}"
+
+
+def compute_streaks(days: set[date]) -> tuple[int, int]:
+    best = run = 0
+    prev = None
+    for d in sorted(days):
+        run = run + 1 if prev and d - prev == timedelta(days=1) else 1
+        best = max(best, run)
+        prev = d
+    cur = 0
+    d = TODAY if TODAY in days else TODAY - timedelta(days=1)
+    while d in days:
+        cur += 1
+        d -= timedelta(days=1)
+    return cur, best
+
+
+def compute_stats(problems: list[dict]) -> dict:
+    platforms = Counter(p["platform"] for p in problems)
+    langs: Counter = Counter()
+    for p in problems:
+        for lang in p["languages"]:
+            langs[lang] += 1
+    days = {date.fromisoformat(p["date"]) for p in problems}
+    cur, best = compute_streaks(days)
+
+    boj_ranks = [tier_rank(p["tier"]) for p in problems if p["platform"] == "Baekjoon"]
+    boj_top = rank_to_tier(max(boj_ranks)) if boj_ranks and max(boj_ranks) >= 0 else None
+    pgs_levels = [int(p["tier"][3:]) for p in problems
+                  if p["platform"] == "Programmers" and p["tier"].startswith("Lv.")]
+    pgs_top = f"Lv.{max(pgs_levels)}" if pgs_levels else None
+
+    tags = Counter(t for p in problems for t in p["tags"])
+    first = min(days) if days else TODAY
 
     return {
-        "handle": HANDLE,
-        "solved": sum(platforms.values()),
-        "solution_files": solution_file_count,
-        "platforms": platforms,
-        "languages": lang_counts,
+        "solved": len(problems),
+        "platforms": dict(platforms),
+        "languages": dict(langs),
+        "active_days": len(days),
+        "streak": cur,
+        "best_streak": best,
+        "since": first,
+        "boj_top": boj_top,
+        "pgs_top": pgs_top,
+        "tags": tags.most_common(),
+        "boj_tiers": Counter(p["tier"] for p in problems if p["platform"] == "Baekjoon"),
+        "pgs_levels": Counter(p["tier"] for p in problems if p["platform"] == "Programmers"),
+        "day_counts": Counter(date.fromisoformat(p["date"]) for p in problems),
     }
 
 
-def update_history(stats: dict) -> list:
-    DATA_FILE.parent.mkdir(exist_ok=True)
-    history = json.loads(DATA_FILE.read_text()) if DATA_FILE.exists() else []
-    today = datetime.now(ZoneInfo("Asia/Seoul")).strftime("%Y-%m-%d")
-    history = [item for item in history if item["date"] != today]
-    history.append({
-        "date": today,
-        "solved": stats["solved"],
-        "solution_files": stats["solution_files"],
-        "platforms": stats["platforms"],
-    })
-    history.sort(key=lambda item: item["date"])
-    DATA_FILE.write_text(json.dumps(history, indent=2, ensure_ascii=False) + "\n")
-    return history
+# ───────────────────────────── SVG 도우미 ─────────────────────────────
 
+def est_width(s: str, size: float) -> float:
+    return sum(size * (1.0 if ord(c) > 0x2E80 else 0.6) for c in s)
+
+
+def svg_doc(height: int, body: str, label: str) -> str:
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{height}" '
+        f'viewBox="0 0 {W} {height}" role="img" aria-label="{escape(label)}">\n'
+        f'<style>text{{font-family:{FONT}}}</style>\n{body}</svg>\n'
+    )
+
+
+def text(x, y, s, size=12, fill=C_TEXT, weight="normal", anchor="start", extra="") -> str:
+    return (f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" '
+            f'font-weight="{weight}" text-anchor="{anchor}" {extra}>{escape(str(s))}</text>\n')
+
+
+def line(x1, y1, x2, y2, opacity=0.5, width=1, dash="") -> str:
+    d = f' stroke-dasharray="{dash}"' if dash else ""
+    return (f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
+            f'stroke="{C_LINE}" stroke-opacity="{opacity}" stroke-width="{width}"{d}/>\n')
+
+
+def rect(x, y, w, h, fill, rx=2, opacity=1.0) -> str:
+    return (f'<rect x="{x:.1f}" y="{y:.1f}" width="{max(w, 0):.1f}" height="{h:.1f}" '
+            f'rx="{rx}" fill="{fill}" fill-opacity="{opacity}"/>\n')
+
+
+def save(name: str, content: str):
+    ASSETS_DIR.mkdir(exist_ok=True)
+    (ASSETS_DIR / name).write_text(content, encoding="utf-8")
+    print(f"  - {name}")
+
+
+def nice_ticks(vmax: float, target: int = 5) -> list[int]:
+    vmax = max(vmax, 1)
+    raw = vmax / target
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+    step = max(1, int(round(step)))
+    top = int(math.ceil(vmax / step) * step)
+    return list(range(0, top + 1, step))
+
+
+def lang_color(name: str) -> str:
+    return LANG_COLOR.get(name, LANG_COLOR["Other"])
+
+
+# ───────────────────────────── 1. 프로필 카드 ─────────────────────────────
 
 def generate_profile_card(stats: dict):
-    fig = plt.figure(figsize=(CANVAS_W, 3.2), facecolor="none")
-    ax_d = fig.add_axes([0.04, 0.03, 0.44, 0.94])
-    ax_i = fig.add_axes([0.50, 0.05, 0.48, 0.90])
+    languages = sorted(stats["languages"].items(), key=lambda kv: -kv[1])
+    total_lang = sum(c for _, c in languages) or 1
+    x0, x1 = 30, W - 30
+    out = [text(x0, 40, HANDLE, 30, C_TEXT, "bold"),
+           text(x1, 38, "Problem Solved", 14, C_ACCENT, "bold", "end"),
+           line(x0, 62, x1, 62, 0.35)]
 
-    for ax in (ax_d, ax_i):
-        ax.set_facecolor("none")
-        ax.axis("off")
-
-    languages = sorted(
-        ((name, count) for name, count in stats["languages"].items() if count > 0),
-        key=lambda item: -item[1],
-    )
-    sizes = [count for _, count in languages] or [1]
-    colors = [LANG_COLOR.get(name, LANG_COLOR["Other"]) for name, _ in languages] or [C_LIGHT]
-
-    ax_d.pie(
-        sizes,
-        colors=colors,
-        startangle=90,
-        wedgeprops=dict(width=0.44, edgecolor="white", linewidth=0.8),
-        radius=1.0,
-    )
-    ax_d.text(0, 0.08, str(stats["solved"]), ha="center", va="center",
-              fontsize=34, fontweight="bold", color=C_ACCENT)
-    ax_d.text(0, -0.16, "solved", ha="center", va="center",
-              fontsize=11, color=C_MUTED)
-    ax_d.set_xlim(-1.22, 1.22)
-    ax_d.set_ylim(-1.22, 1.22)
-
-    ax_i.set_xlim(0, 1)
-    ax_i.set_ylim(0, 1)
-    ax_i.text(0.04, 0.90, HANDLE, fontsize=25, fontweight="bold",
-              color=C_TEXT, va="center")
-    ax_i.text(0.96, 0.76, "Problem Solved", fontsize=13, fontweight="bold",
-              color=C_ACCENT, va="center", ha="right")
-
-    top_lang = max(stats["languages"].items(), key=lambda item: item[1])[0] if stats["languages"] else "None"
-    rows = [
-        ("Total", f"{stats['solved']} solved"),
-        ("Baekjoon", f"{stats['platforms'].get('Baekjoon', 0)} solved"),
-        ("Programmers", f"{stats['platforms'].get('Programmers', 0)} solved"),
-        ("Main Lang", top_lang),
+    top_tier = " · ".join(t for t in (stats["boj_top"], stats["pgs_top"]) if t) or "-"
+    top_tags = " · ".join(t for t, _ in stats["tags"][:3]) or "-"
+    tiles = [
+        ("Total", str(stats["solved"]), C_ACCENT, 30),
+        ("Baekjoon", str(stats["platforms"].get("Baekjoon", 0)), PLATFORM_COLOR["Baekjoon"], 30),
+        ("Programmers", str(stats["platforms"].get("Programmers", 0)), PLATFORM_COLOR["Programmers"], 30),
+        ("Streak", f'{stats["streak"]}d  (best {stats["best_streak"]}d)', C_TEXT, 18),
+        ("Highest tier", top_tier, C_TEXT, 18),
+        ("Top tags", top_tags, C_TEXT, 18),
     ]
-    for i, (label, value) in enumerate(rows):
-        y = 0.58 - i * 0.125
-        value_color = LANG_COLOR.get(value, C_TEXT) if label == "Main Lang" else C_TEXT
-        ax_i.text(0.04, y, label, fontsize=9.4, color=C_MUTED, va="center")
-        ax_i.text(0.96, y, value, fontsize=11.8, fontweight="bold",
-                  color=value_color, va="center", ha="right")
-        if i < len(rows) - 1:
-            ax_i.plot([0.04, 0.96], [y - 0.062, y - 0.062],
-                      color=C_LIGHT, linewidth=0.8)
+    col_w = (x1 - x0) / 3
+    for i, (label, value, color, size) in enumerate(tiles):
+        col, row = i % 3, i // 3
+        tx = x0 + col * col_w + (18 if col else 0)
+        ty = 92 + row * 78
+        out.append(text(tx, ty, label, 12, C_MUTED))
+        out.append(text(tx, ty + 34, value, size, color, "bold"))
+        if col:
+            out.append(line(x0 + col * col_w, ty - 14, x0 + col * col_w, ty + 44, 0.3))
+    out.append(line(x0, 232, x1, 232, 0.2))
 
-    if languages:
-        total = sum(count for _, count in languages)
-        ax_i.text(0.04, 0.120, "Languages", fontsize=8.4, color=C_MUTED, va="center")
-        bx, by, bh = 0.04, 0.028, 0.072
-        ax_i.add_patch(FancyBboxPatch(
-            (bx - 0.002, by - 0.004), 0.926, bh + 0.008,
-            boxstyle="round,pad=0,rounding_size=0.013",
-            facecolor=C_LIGHT, edgecolor="none", alpha=0.40, zorder=1,
-        ))
-        for language, count in languages:
-            bw = (count / total) * 0.92
-            ax_i.add_patch(FancyBboxPatch(
-                (bx + 0.0018, by + 0.003), max(bw - 0.0036, 0.005), bh - 0.006,
-                boxstyle="round,pad=0,rounding_size=0.009",
-                facecolor=LANG_COLOR.get(language, LANG_COLOR["Other"]),
-                edgecolor="none", zorder=2,
-            ))
-            bx += bw
+    # 언어 막대 + 범례
+    by = 272
+    out.append(text(x0, by - 10, "Languages", 12, C_MUTED))
+    out.append(f'<clipPath id="lb"><rect x="{x0}" y="{by}" width="{x1 - x0}" height="14" rx="7"/></clipPath>\n')
+    out.append(f'<rect x="{x0}" y="{by}" width="{x1 - x0}" height="14" rx="7" fill="{C_LINE}" fill-opacity=".2"/>\n')
+    out.append('<g clip-path="url(#lb)">\n')
+    bx = float(x0)
+    for name, count in languages:
+        bw = count / total_lang * (x1 - x0)
+        out.append(rect(bx, by, bw, 14, lang_color(name), rx=0))
+        bx += bw
+    out.append('</g>\n')
+    lx, ly = float(x0), by + 36
+    for name, count in languages:
+        label = f"{name} {count / total_lang * 100:.1f}%"
+        wlab = est_width(label, 12) + 26
+        if lx + wlab > x1 + 1:
+            lx, ly = float(x0), ly + 22
+        out.append(f'<circle cx="{lx + 5:.1f}" cy="{ly - 4:.1f}" r="5" fill="{lang_color(name)}"/>\n')
+        out.append(text(lx + 15, ly, label, 12, C_TEXT))
+        lx += wlab + 14
+    h = int(ly + 24)
 
-    plt.savefig(ASSETS_DIR / "profile_card.svg",
-                format="svg", bbox_inches=None, pad_inches=0, transparent=True)
-    plt.close()
-    print("  - profile_card.svg")
-
-
-def generate_lang_list(lang_counts: dict):
-    langs = sorted(lang_counts.items(), key=lambda item: -item[1])
-    if not langs:
-        langs = [("No solutions yet", 1)]
-
-    total = sum(count for _, count in langs)
-    n = len(langs)
-    items_per_row = min(4, n)
-    n_rows = max(1, (n + items_per_row - 1) // items_per_row)
-    col_w = (CONTENT_R - CONTENT_L) / items_per_row
-    fig_h = n_rows * 0.70
-    bar_h_in = 0.35
-    bar_h = bar_h_in / fig_h
-    bar_w = (bar_h_in / 3.0) / CANVAS_W
-
-    fig = plt.figure(figsize=(CANVAS_W, fig_h), facecolor="none")
-    ax = fig.add_axes([0.0, 0.0, 1.0, 1.0])
-    ax.set_facecolor("none")
-    ax.axis("off")
-    ax.set_xlim(0, 1)
-    ax.set_ylim(0, 1)
-
-    for idx, (lang, count) in enumerate(langs):
-        row = idx // items_per_row
-        col = idx % items_per_row
-        bx = CONTENT_L + col * col_w
-        cy = 1.0 - (row + 0.5) / n_rows
-        pct = count / total * 100
-        lang_color = LANG_COLOR.get(lang, LANG_COLOR["Other"])
-
-        ax.add_patch(plt.Rectangle(
-            (bx, cy - bar_h / 2), bar_w, bar_h,
-            color=lang_color, zorder=5, linewidth=0,
-        ))
-        tx = bx + bar_w + 0.010
-        ax.text(tx, cy + bar_h * 0.28, lang, ha="left", va="center",
-                fontsize=11, fontweight="bold", color=C_TEXT, zorder=5)
-        ax.text(tx, cy - bar_h * 0.28, f"{pct:.1f}%",
-                ha="left", va="center", fontsize=9, color=C_MUTED, zorder=5)
-
-    plt.savefig(ASSETS_DIR / "lang_list.svg",
-                format="svg", bbox_inches=None, pad_inches=0, transparent=True)
-    plt.close()
-    print("  - lang_list.svg")
+    save("profile_card.svg", svg_doc(h, "".join(out), f"{HANDLE} problem solving summary"))
 
 
-def draw_progress_axes(ax, history: list):
-    graph_days = 30
-    latest_dt = datetime.strptime(history[-1]["date"], "%Y-%m-%d")
-    first_dt = datetime.strptime(history[0]["date"], "%Y-%m-%d")
-    window_start = max(first_dt, latest_dt - timedelta(days=graph_days - 1))
-    window_days = (latest_dt - window_start).days + 1
+# ───────────────────────────── 2. 진행 그래프 ─────────────────────────────
 
-    hist_dict = {item["date"]: item["solved"] for item in history}
-    disp_dates = []
-    disp_solved = []
-    last_known = history[0]["solved"]
-    for i in range(window_days):
-        day = window_start + timedelta(days=i)
-        key = day.strftime("%Y-%m-%d")
-        if key in hist_dict:
-            last_known = hist_dict[key]
-        disp_dates.append(day)
-        disp_solved.append(last_known)
+def generate_progress_graph(problems: list[dict]):
+    h = 340
+    ml, mr, mt, mb = 52, 28, 64, 44
+    pw, ph = W - ml - mr, h - mt - mb
 
-    if len(disp_dates) >= 2:
-        date_nums = mdates.date2num(disp_dates)
-        if len(disp_dates) >= 4:
-            x_smooth = np.linspace(date_nums[0], date_nums[-1], 300)
-            y_smooth = np.interp(x_smooth, date_nums, disp_solved)
-            x_plot = mdates.num2date(x_smooth)
-            y_plot = y_smooth
+    dates = [date.fromisoformat(p["date"]) for p in problems]
+    first = min(dates) if dates else TODAY
+    start = max(first - timedelta(days=7), TODAY - timedelta(days=WINDOW_DAYS - 1))
+    start = min(start, TODAY - timedelta(days=59))   # 최소 60일 폭
+    n = (TODAY - start).days + 1
+
+    per_day = {pl: Counter() for pl in SOLUTION_ROOTS}
+    base = {pl: 0 for pl in SOLUTION_ROOTS}
+    for p in problems:
+        d = date.fromisoformat(p["date"])
+        if d < start:
+            base[p["platform"]] += 1        # 윈도우 이전 누적분은 기준선으로 이어 붙인다
         else:
-            x_plot = disp_dates
-            y_plot = disp_solved
+            per_day[p["platform"]][d] += 1
 
-        ax.plot(x_plot, y_plot, color=C_ACCENT, linewidth=1.4,
-                zorder=5, solid_capstyle="round")
-        y_floor = max(0, min(disp_solved) - 1)
-        ax.fill_between(x_plot, y_plot, y_floor, alpha=0.12,
-                        color=C_ACCENT, zorder=3)
-        ax.set_xlim(window_start - timedelta(hours=12), latest_dt + timedelta(hours=12))
+    cum = {pl: [] for pl in SOLUTION_ROOTS}
+    run = dict(base)
+    for i in range(n):
+        d = start + timedelta(days=i)
+        for pl in SOLUTION_ROOTS:
+            run[pl] += per_day[pl][d]
+            cum[pl].append(run[pl])
+    # 풀이 수가 적은 플랫폼이 아래에 오도록 쌓는다
+    lower, upper = sorted(SOLUTION_ROOTS, key=lambda pl: cum[pl][-1])
+    low, up = cum[lower], cum[upper]
+    tot = [a + b for a, b in zip(low, up)]
+
+    ticks = nice_ticks(max(tot[-1], 1) * 1.05)
+    ymax = ticks[-1]
+
+    def X(i): return ml + i / max(n - 1, 1) * pw
+    def Y(v): return mt + ph - v / ymax * ph
+
+    out = [text(ml, 28, "Overall Progress", 17, C_ACCENT, "bold"),
+           text(ml + 170, 28, f"last {n} days" if n < WINDOW_DAYS else "last 12 months", 12, C_MUTED)]
+
+    lx = W - mr
+    for pl in reversed(list(SOLUTION_ROOTS)):
+        out.append(text(lx, 28, pl, 12, C_TEXT, anchor="end"))
+        lx -= est_width(pl, 12) + 6
+        out.append(rect(lx - 10, 19, 10, 10, PLATFORM_COLOR[pl], rx=2))
+        lx -= 24
+
+    for t in ticks:
+        out.append(line(ml, Y(t), ml + pw, Y(t), 0.25, dash="3 4"))
+        out.append(text(ml - 8, Y(t) + 4, t, 11, C_MUTED, anchor="end"))
+
+    # x 눈금: 짧은 기간은 주 단위, 긴 기간은 월 단위
+    if n <= 75:
+        marks = [(i, (start + timedelta(days=i)).strftime("%m/%d")) for i in range(0, n, 7)]
     else:
-        y_floor = max(0, disp_solved[-1] - 1)
-        ax.scatter([disp_dates[-1]], [disp_solved[-1]], color=C_ACCENT, s=38,
-                   zorder=6, edgecolors="white", linewidths=0.8)
-        ax.set_xlim(disp_dates[-1] - timedelta(days=1), disp_dates[-1] + timedelta(days=1))
+        marks = []
+        for i in range(n):
+            d = start + timedelta(days=i)
+            if d.day == 1:
+                label = d.strftime("'%y %b") if (d.month == 1 or not marks) else d.strftime("%b")
+                marks.append((i, label))
+    for i, label in marks:
+        out.append(line(X(i), mt + ph, X(i), mt + ph + 4, 0.5))
+        out.append(text(X(i), mt + ph + 18, label, 11, C_MUTED, anchor="middle"))
+    out.append(line(ml, mt + ph, ml + pw, mt + ph, 0.5))
 
-    ax.scatter([disp_dates[-1]], [disp_solved[-1]], color=C_ACCENT, s=24,
-               zorder=7, edgecolors="white", linewidths=0.8)
-    ax.set_ylim(bottom=y_floor)
-    tick_interval = max(1, window_days // 7)
-    ax.xaxis.set_major_locator(mdates.DayLocator(interval=tick_interval))
-    ax.xaxis.set_major_formatter(mdates.DateFormatter("%m/%d"))
-    ax.tick_params(axis="x", colors=C_MUTED, labelsize=10, rotation=30)
-    ax.tick_params(axis="y", colors=C_MUTED, labelsize=10)
-    ax.set_ylabel("Solved Problems", fontsize=10, color=C_MUTED, labelpad=4)
-    ax.grid(True, color=C_GRID, linewidth=0.6, linestyle="--", alpha=0.7)
+    def pts(vals):
+        return [f"{X(i):.1f},{Y(v):.1f}" for i, v in enumerate(vals)]
 
-    for spine in ("top", "right"):
-        ax.spines[spine].set_visible(False)
-    for spine in ("bottom", "left"):
-        ax.spines[spine].set_color(C_LIGHT)
+    def area(top, bottom):
+        return "M" + " L".join(pts(top) + pts(bottom)[::-1]) + " Z"
 
-    ax.annotate(str(disp_solved[-1]), xy=(disp_dates[-1], disp_solved[-1]),
-                xytext=(3, 3), textcoords="offset points",
-                fontsize=12, color=C_ACCENT, fontweight="bold")
+    zero = [0] * n
+    out.append(f'<path d="{area(low, zero)}" fill="{PLATFORM_COLOR[lower]}" fill-opacity=".35"/>\n')
+    out.append(f'<path d="{area(tot, low)}" fill="{PLATFORM_COLOR[upper]}" fill-opacity=".35"/>\n')
+    out.append(f'<polyline points="{" ".join(pts(low))}" fill="none" stroke="{PLATFORM_COLOR[lower]}" '
+               f'stroke-width="1.8" stroke-linejoin="round"/>\n')
+    out.append(f'<polyline points="{" ".join(pts(tot))}" fill="none" stroke="{C_ACCENT}" '
+               f'stroke-width="2" stroke-linejoin="round"/>\n')
+    out.append(f'<circle cx="{X(n - 1):.1f}" cy="{Y(tot[-1]):.1f}" r="4" fill="{C_ACCENT}"/>\n')
+    out.append(text(X(n - 1) - 8, Y(tot[-1]) - 8, tot[-1], 14, C_ACCENT, "bold", "end"))
+
+    save("progress_graph.svg", svg_doc(h, "".join(out), "Overall progress, cumulative solved problems"))
 
 
-def generate_progress_graph(history: list, stats: dict):
-    fig = plt.figure(figsize=(CANVAS_W, 5.5), facecolor="none")
-    ax = fig.add_axes([0.08, 0.18, 0.71, 0.68])
-    ax_r = fig.add_axes([0.81, 0.05, 0.17, 0.90])
+# ───────────────────────────── 3. 활동 히트맵 ─────────────────────────────
 
-    for axis in (ax, ax_r):
-        axis.set_facecolor("none")
+def generate_heatmap(stats: dict):
+    cell, gap = 12, 3
+    step = cell + gap
+    ml, mt = 44, 62
+    sunday_offset = (TODAY.weekday() + 1) % 7                # 일요일=0
+    first_sunday = TODAY - timedelta(days=sunday_offset + 52 * 7)
+    cols = 53
+    h = mt + 7 * step + 46
 
-    ax_r.axis("off")
-    ax_r.set_xlim(0, 1)
-    ax_r.set_ylim(0, 1)
+    counts = stats["day_counts"]
+    in_year = sum(c for d, c in counts.items() if d >= first_sunday)
+    out = [text(ml, 28, "Activity", 17, C_ACCENT, "bold"),
+           text(ml + 100, 28, f"{in_year} solved in the last year", 12, C_MUTED)]
 
-    latest = history[-1] if history else {
-        "solved": stats["solved"],
-        "solution_files": stats["solution_files"],
-        "platforms": stats["platforms"],
-    }
-    ax_r.text(0.05, 0.92, "Solved", fontsize=11, color=C_MUTED)
-    ax_r.text(0.05, 0.88, str(latest["solved"]),
-              fontsize=26, fontweight="bold", color=C_ACCENT, va="top")
-    ax_r.text(0.05, 0.72, "Files", fontsize=11, color=C_MUTED)
-    ax_r.text(0.05, 0.64, str(latest.get("solution_files", stats["solution_files"])),
-              fontsize=14, fontweight="bold", color=C_ACCENT)
+    for r, label in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
+        out.append(text(ml - 8, mt + r * step + cell - 2, label, 10, C_MUTED, anchor="end"))
 
-    platforms = latest.get("platforms", stats["platforms"])
-    y = 0.50
-    for platform, count in platforms.items():
-        ax_r.text(0.05, y, platform, fontsize=9.5, color=C_MUTED)
-        ax_r.text(0.95, y, str(count), fontsize=10.5, fontweight="bold",
-                  color=PLATFORM_COLOR.get(platform, C_ACCENT), ha="right")
-        y -= 0.085
+    last_month = None
+    for c in range(cols):
+        for r in range(7):
+            d = first_sunday + timedelta(days=c * 7 + r)
+            if d > TODAY:
+                continue
+            n = counts.get(d, 0)
+            x, y = ml + c * step, mt + r * step
+            if n == 0:
+                out.append(rect(x, y, cell, cell, C_LINE, rx=2, opacity=0.18))
+            else:
+                op = (0.40, 0.65, 0.85, 1.0)[min(n, 4) - 1]
+                out.append(rect(x, y, cell, cell, C_ACCENT, rx=2, opacity=op))
+        week_start = first_sunday + timedelta(days=c * 7)
+        next_month_soon = c == 0 and (week_start + timedelta(days=21)).month != week_start.month
+        if week_start.month != last_month and c < cols - 2 and not next_month_soon:
+            out.append(text(ml + c * step, mt - 10, week_start.strftime("%b"), 10, C_MUTED))
+        last_month = week_start.month
 
-    if len(history) >= 2:
-        prev = history[-2]
-        delta = latest["solved"] - prev["solved"]
-        dc = "#16A34A" if delta > 0 else "#EF4444" if delta < 0 else C_MUTED
-        ds = f"+{delta} solved" if delta > 0 else f"{delta} solved" if delta < 0 else "0 solved"
-        ax_r.text(0.05, 0.58, ds, fontsize=11, color=dc, fontweight="bold")
+    # 범례
+    ly = mt + 7 * step + 26
+    lx = W - 28
+    out.append(text(lx, ly, "More", 10, C_MUTED, anchor="end"))
+    lx -= est_width("More", 10) + 6
+    for op in (1.0, 0.85, 0.65, 0.40, None):
+        lx -= cell
+        out.append(rect(lx, ly - 10, cell, cell, C_ACCENT if op else C_LINE, rx=2, opacity=op or 0.18))
+        lx -= 3
+    out.append(text(lx - 3, ly, "Less", 10, C_MUTED, anchor="end"))
 
-    if history:
-        draw_progress_axes(ax, history)
-    else:
-        ax.axis("off")
-        ax.text(0.5, 0.5, "Collecting problem-solving progress...",
-                ha="center", va="center", transform=ax.transAxes,
-                fontsize=12, color=C_MUTED)
+    save("activity_heatmap.svg", svg_doc(h, "".join(out), "Daily activity heatmap, last 12 months"))
 
-    ax.set_title("Overall Progress", fontsize=17, color=C_ACCENT,
-                 pad=5, fontweight="bold", loc="left")
 
-    plt.savefig(ASSETS_DIR / "progress_graph.svg",
-                format="svg", bbox_inches=None, pad_inches=0, transparent=True)
-    plt.close()
-    print("  - progress_graph.svg")
+# ───────────────────────────── 4. 티어 · 분류 분포 ─────────────────────────────
 
+def bar_panel(x, y, title, rows, width, bar_color_fn, row_h=26) -> tuple[str, float]:
+    """rows: [(label, count)] → 가로 막대 패널. (svg, 사용한 높이) 반환."""
+    out = [text(x, y, title, 13, C_TEXT, "bold")]
+    top = y + 14
+    label_w = 92
+    vmax = max((c for _, c in rows), default=1) or 1
+    max_bar = width - label_w - 34
+    for i, (label, count) in enumerate(rows):
+        ry = top + i * row_h
+        out.append(text(x, ry + 14, label, 11, C_MUTED))
+        out.append(rect(x + label_w, ry + 3, max_bar, 14, C_LINE, rx=3, opacity=0.12))
+        if count:
+            out.append(rect(x + label_w, ry + 3, max(count / vmax * max_bar, 4), 14, bar_color_fn(label), rx=3))
+        out.append(text(x + label_w + max_bar + 8, ry + 14, count, 11, C_TEXT, "bold"))
+    if not rows:
+        out.append(text(x, top + 14, "no data yet", 11, C_MUTED))
+    return "".join(out), 14 + max(len(rows), 1) * row_h
+
+
+def generate_breakdown(stats: dict):
+    # Baekjoon: Bronze V 부터 현재 최고 티어까지 빈 칸 포함해 표시
+    boj = stats["boj_tiers"]
+    ranks = [tier_rank(t) for t in boj if tier_rank(t) >= 0]
+    boj_rows = []
+    if ranks:
+        for rk in range(0, max(ranks) + 1):
+            t = rank_to_tier(rk)
+            boj_rows.append((t, boj.get(t, 0)))
+    if boj.get("Unrated"):
+        boj_rows.append(("Unrated", boj["Unrated"]))
+
+    pgs = stats["pgs_levels"]
+    lv = [int(t[3:]) for t in pgs if t.startswith("Lv.")]
+    pgs_rows = [(f"Lv.{i}", pgs.get(f"Lv.{i}", 0)) for i in range(0, max(lv) + 1)] if lv else []
+
+    tag_rows = list(stats["tags"][:8])
+
+    col_w = (W - 60) / 3
+    xs = [30, 30 + col_w, 30 + col_w * 2]
+    y0 = 52
+    parts, heights = [], []
+    for x, title, rows, fn in (
+        (xs[0], "Baekjoon tiers", boj_rows, lambda l: METAL_COLOR.get(l.split(" ")[0], METAL_COLOR["Unrated"])),
+        (xs[1] + 14, "Programmers levels", pgs_rows, lambda l: PLATFORM_COLOR["Programmers"]),
+        (xs[2] + 14, "Top tags", tag_rows, lambda l: C_ACCENT),
+    ):
+        svg, used = bar_panel(x, y0, title, rows, col_w - 28, fn)
+        parts.append(svg)
+        heights.append(used)
+
+    h = int(y0 + max(heights) + 24)
+    body = text(30, 28, "Breakdown", 17, C_ACCENT, "bold") + "".join(parts)
+    for x in xs[1:]:
+        body += line(x, y0 - 14, x, h - 16, 0.3)
+    save("breakdown.svg", svg_doc(h, body, "Tier, level and tag distribution"))
+
+
+# ───────────────────────────── main ─────────────────────────────
 
 def main():
-    print("Collecting problem solutions from repo...")
-    stats = collect_stats()
+    print("Collecting problems from README metadata...")
+    problems = collect_problems()
+    stats = compute_stats(problems)
 
-    print("Updating overall history...")
-    history = update_history(stats)
+    DATA_FILE.parent.mkdir(exist_ok=True)
+    DATA_FILE.write_text(json.dumps(problems, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print("Generating SVGs...")
     generate_profile_card(stats)
-    generate_lang_list(stats["languages"])
-    generate_progress_graph(history, stats)
+    generate_progress_graph(problems)
+    generate_heatmap(stats)
+    generate_breakdown(stats)
 
-    print(
-        f"\nDone - {stats['handle']} · Problem Solved · "
-        f"{stats['solved']} solved · {stats['solution_files']} solution files"
-    )
+    print(f"\nDone - {HANDLE} · {stats['solved']} solved · streak {stats['streak']}d "
+          f"(best {stats['best_streak']}d) · {stats['boj_top']} / {stats['pgs_top']}")
 
 
 if __name__ == "__main__":
