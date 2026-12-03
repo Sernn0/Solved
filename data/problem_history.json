@@ -1663,5 +1663,14 @@
       "Baekjoon": 59,
       "Programmers": 13
     }
+  },
+  {
+    "date": "2026-12-04",
+    "solved": 101,
+    "solution_files": 104,
+    "platforms": {
+      "Baekjoon": 88,
+      "Programmers": 13
+    }
   }
 ]
