@@ -1,43 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="332" viewBox="0 0 880 332" role="img" aria-label="sernn problem solving summary">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="332" viewBox="0 0 760 332" role="img" aria-label="sernn problem solving summary">
 <style>text{font-family:ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace}</style>
 <text x="30.0" y="40.0" font-size="30" fill="#6B7888" font-weight="bold" text-anchor="start" >sernn</text>
-<text x="850.0" y="38.0" font-size="14" fill="#6366F1" font-weight="bold" text-anchor="end" >Problem Solved</text>
-<line x1="30.0" y1="62.0" x2="850.0" y2="62.0" stroke="#8B95A5" stroke-opacity="0.35" stroke-width="1"/>
-<text x="30.0" y="92.0" font-size="12" fill="#7C8898" font-weight="normal" text-anchor="start" >Total</text>
+<text x="730.0" y="38.0" font-size="14" fill="#6366F1" font-weight="bold" text-anchor="end" >Problem Solved</text>
+<line x1="30.0" y1="62.0" x2="730.0" y2="62.0" stroke="#8B95A5" stroke-opacity="0.35" stroke-width="1"/>
+<text x="30.0" y="92.0" font-size="13" fill="#7C8898" font-weight="normal" text-anchor="start" >Total</text>
 <text x="30.0" y="126.0" font-size="30" fill="#6366F1" font-weight="bold" text-anchor="start" >102</text>
-<text x="321.3" y="92.0" font-size="12" fill="#7C8898" font-weight="normal" text-anchor="start" >Baekjoon</text>
-<text x="321.3" y="126.0" font-size="30" fill="#0076C0" font-weight="bold" text-anchor="start" >89</text>
-<line x1="303.3" y1="78.0" x2="303.3" y2="136.0" stroke="#8B95A5" stroke-opacity="0.3" stroke-width="1"/>
-<text x="594.7" y="92.0" font-size="12" fill="#7C8898" font-weight="normal" text-anchor="start" >Programmers</text>
-<text x="594.7" y="126.0" font-size="30" fill="#00A98F" font-weight="bold" text-anchor="start" >13</text>
-<line x1="576.7" y1="78.0" x2="576.7" y2="136.0" stroke="#8B95A5" stroke-opacity="0.3" stroke-width="1"/>
-<text x="30.0" y="170.0" font-size="12" fill="#7C8898" font-weight="normal" text-anchor="start" >Streak</text>
-<text x="30.0" y="204.0" font-size="18" fill="#6B7888" font-weight="bold" text-anchor="start" >1d  (best 6d)</text>
-<text x="321.3" y="170.0" font-size="12" fill="#7C8898" font-weight="normal" text-anchor="start" >Highest tier</text>
-<text x="321.3" y="204.0" font-size="18" fill="#6B7888" font-weight="bold" text-anchor="start" >Silver V · Lv.1</text>
-<line x1="303.3" y1="156.0" x2="303.3" y2="214.0" stroke="#8B95A5" stroke-opacity="0.3" stroke-width="1"/>
-<text x="594.7" y="170.0" font-size="12" fill="#7C8898" font-weight="normal" text-anchor="start" >Top tags</text>
-<text x="594.7" y="204.0" font-size="18" fill="#6B7888" font-weight="bold" text-anchor="start" >구현 · 수학 · 사칙연산</text>
-<line x1="576.7" y1="156.0" x2="576.7" y2="214.0" stroke="#8B95A5" stroke-opacity="0.3" stroke-width="1"/>
-<line x1="30.0" y1="232.0" x2="850.0" y2="232.0" stroke="#8B95A5" stroke-opacity="0.2" stroke-width="1"/>
-<text x="30.0" y="262.0" font-size="12" fill="#7C8898" font-weight="normal" text-anchor="start" >Languages</text>
-<clipPath id="lb"><rect x="30" y="272" width="820" height="14" rx="7"/></clipPath>
-<rect x="30" y="272" width="820" height="14" rx="7" fill="#8B95A5" fill-opacity=".2"/>
+<text x="281.3" y="92.0" font-size="13" fill="#7C8898" font-weight="normal" text-anchor="start" >Baekjoon</text>
+<text x="281.3" y="126.0" font-size="30" fill="#0076C0" font-weight="bold" text-anchor="start" >89</text>
+<line x1="263.3" y1="78.0" x2="263.3" y2="136.0" stroke="#8B95A5" stroke-opacity="0.3" stroke-width="1"/>
+<text x="514.7" y="92.0" font-size="13" fill="#7C8898" font-weight="normal" text-anchor="start" >Programmers</text>
+<text x="514.7" y="126.0" font-size="30" fill="#00A98F" font-weight="bold" text-anchor="start" >13</text>
+<line x1="496.7" y1="78.0" x2="496.7" y2="136.0" stroke="#8B95A5" stroke-opacity="0.3" stroke-width="1"/>
+<text x="30.0" y="170.0" font-size="13" fill="#7C8898" font-weight="normal" text-anchor="start" >Streak</text>
+<text x="30.0" y="204.0" font-size="20" fill="#6B7888" font-weight="bold" text-anchor="start" >1d  (best 6d)</text>
+<text x="281.3" y="170.0" font-size="13" fill="#7C8898" font-weight="normal" text-anchor="start" >Highest tier</text>
+<text x="281.3" y="204.0" font-size="20" fill="#6B7888" font-weight="bold" text-anchor="start" >Silver V · Lv.1</text>
+<line x1="263.3" y1="156.0" x2="263.3" y2="214.0" stroke="#8B95A5" stroke-opacity="0.3" stroke-width="1"/>
+<text x="514.7" y="170.0" font-size="13" fill="#7C8898" font-weight="normal" text-anchor="start" >Top tags</text>
+<text x="514.7" y="204.0" font-size="17.70114942528736" fill="#6B7888" font-weight="bold" text-anchor="start" >구현 · 수학 · 사칙연산</text>
+<line x1="496.7" y1="156.0" x2="496.7" y2="214.0" stroke="#8B95A5" stroke-opacity="0.3" stroke-width="1"/>
+<line x1="30.0" y1="232.0" x2="730.0" y2="232.0" stroke="#8B95A5" stroke-opacity="0.2" stroke-width="1"/>
+<text x="30.0" y="262.0" font-size="13" fill="#7C8898" font-weight="normal" text-anchor="start" >Languages</text>
+<clipPath id="lb"><rect x="30" y="272" width="700" height="14" rx="7"/></clipPath>
+<rect x="30" y="272" width="700" height="14" rx="7" fill="#8B95A5" fill-opacity=".2"/>
 <g clip-path="url(#lb)">
-<rect x="30.0" y="272.0" width="460.8" height="14.0" rx="0" fill="#9B4F96" fill-opacity="1.0"/>
-<rect x="490.8" y="272.0" width="203.0" height="14.0" rx="0" fill="#7C8798" fill-opacity="1.0"/>
-<rect x="693.8" y="272.0" width="70.3" height="14.0" rx="0" fill="#F34B7D" fill-opacity="1.0"/>
-<rect x="764.1" y="272.0" width="46.9" height="14.0" rx="0" fill="#3572A5" fill-opacity="1.0"/>
-<rect x="811.0" y="272.0" width="39.0" height="14.0" rx="0" fill="#F1E05A" fill-opacity="1.0"/>
+<rect x="30.0" y="272.0" width="393.3" height="14.0" rx="0" fill="#9B4F96" fill-opacity="1.0"/>
+<rect x="423.3" y="272.0" width="173.3" height="14.0" rx="0" fill="#7C8798" fill-opacity="1.0"/>
+<rect x="596.7" y="272.0" width="60.0" height="14.0" rx="0" fill="#F34B7D" fill-opacity="1.0"/>
+<rect x="656.7" y="272.0" width="40.0" height="14.0" rx="0" fill="#3572A5" fill-opacity="1.0"/>
+<rect x="696.7" y="272.0" width="33.3" height="14.0" rx="0" fill="#F1E05A" fill-opacity="1.0"/>
 </g>
 <circle cx="35.0" cy="304.0" r="5" fill="#9B4F96"/>
-<text x="45.0" y="308.0" font-size="12" fill="#6B7888" font-weight="normal" text-anchor="start" >C# 56.2%</text>
-<circle cx="132.6" cy="304.0" r="5" fill="#7C8798"/>
-<text x="142.6" y="308.0" font-size="12" fill="#6B7888" font-weight="normal" text-anchor="start" >C 24.8%</text>
-<circle cx="223.0" cy="304.0" r="5" fill="#F34B7D"/>
-<text x="233.0" y="308.0" font-size="12" fill="#6B7888" font-weight="normal" text-anchor="start" >C++ 8.6%</text>
-<circle cx="320.6" cy="304.0" r="5" fill="#3572A5"/>
-<text x="330.6" y="308.0" font-size="12" fill="#6B7888" font-weight="normal" text-anchor="start" >Python 5.7%</text>
-<circle cx="439.8" cy="304.0" r="5" fill="#F1E05A"/>
-<text x="449.8" y="308.0" font-size="12" fill="#6B7888" font-weight="normal" text-anchor="start" >JavaScript 4.8%</text>
+<text x="45.0" y="308.0" font-size="13" fill="#6B7888" font-weight="normal" text-anchor="start" >C# 56.2%</text>
+<circle cx="133.4" cy="304.0" r="5" fill="#7C8798"/>
+<text x="143.4" y="308.0" font-size="13" fill="#6B7888" font-weight="normal" text-anchor="start" >C 24.8%</text>
+<circle cx="224.0" cy="304.0" r="5" fill="#F34B7D"/>
+<text x="234.0" y="308.0" font-size="13" fill="#6B7888" font-weight="normal" text-anchor="start" >C++ 8.6%</text>
+<circle cx="322.4" cy="304.0" r="5" fill="#3572A5"/>
+<text x="332.4" y="308.0" font-size="13" fill="#6B7888" font-weight="normal" text-anchor="start" >Python 5.7%</text>
+<circle cx="444.2" cy="304.0" r="5" fill="#F1E05A"/>
+<text x="454.2" y="308.0" font-size="13" fill="#6B7888" font-weight="normal" text-anchor="start" >JavaScript 4.8%</text>
 </svg>

@@ -58,7 +58,7 @@ C_ACCENT = "#6366F1"
 C_LINE = "#8B95A5"   # 항상 stroke-opacity / fill-opacity 와 함께 사용
 FONT = "ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace"
 
-W = 880  # 모든 이미지의 공통 폭
+W = 760  # 모든 이미지의 공통 폭 (README 본문 폭에 가깝게 → 축소 없이 크게 보임)
 
 
 # ───────────────────────────── 데이터 수집 ─────────────────────────────
@@ -274,24 +274,25 @@ def generate_profile_card(stats: dict):
         ("Total", str(stats["solved"]), C_ACCENT, 30),
         ("Baekjoon", str(stats["platforms"].get("Baekjoon", 0)), PLATFORM_COLOR["Baekjoon"], 30),
         ("Programmers", str(stats["platforms"].get("Programmers", 0)), PLATFORM_COLOR["Programmers"], 30),
-        ("Streak", f'{stats["streak"]}d  (best {stats["best_streak"]}d)', C_TEXT, 18),
-        ("Highest tier", top_tier, C_TEXT, 18),
-        ("Top tags", top_tags, C_TEXT, 18),
+        ("Streak", f'{stats["streak"]}d  (best {stats["best_streak"]}d)', C_TEXT, 20),
+        ("Highest tier", top_tier, C_TEXT, 20),
+        ("Top tags", top_tags, C_TEXT, 20),
     ]
     col_w = (x1 - x0) / 3
     for i, (label, value, color, size) in enumerate(tiles):
         col, row = i % 3, i // 3
         tx = x0 + col * col_w + (18 if col else 0)
         ty = 92 + row * 78
-        out.append(text(tx, ty, label, 12, C_MUTED))
-        out.append(text(tx, ty + 34, value, size, color, "bold"))
+        out.append(text(tx, ty, label, 13, C_MUTED))
+        fit = (col_w - 28) / max(est_width(value, 1), 1)
+        out.append(text(tx, ty + 34, value, min(size, fit), color, "bold"))
         if col:
             out.append(line(x0 + col * col_w, ty - 14, x0 + col * col_w, ty + 44, 0.3))
     out.append(line(x0, 232, x1, 232, 0.2))
 
     # 언어 막대 + 범례
     by = 272
-    out.append(text(x0, by - 10, "Languages", 12, C_MUTED))
+    out.append(text(x0, by - 10, "Languages", 13, C_MUTED))
     out.append(f'<clipPath id="lb"><rect x="{x0}" y="{by}" width="{x1 - x0}" height="14" rx="7"/></clipPath>\n')
     out.append(f'<rect x="{x0}" y="{by}" width="{x1 - x0}" height="14" rx="7" fill="{C_LINE}" fill-opacity=".2"/>\n')
     out.append('<g clip-path="url(#lb)">\n')
@@ -304,12 +305,12 @@ def generate_profile_card(stats: dict):
     lx, ly = float(x0), by + 36
     for name, count in languages:
         label = f"{name} {count / total_lang * 100:.1f}%"
-        wlab = est_width(label, 12) + 26
+        wlab = est_width(label, 13) + 26
         if lx + wlab > x1 + 1:
             lx, ly = float(x0), ly + 22
         out.append(f'<circle cx="{lx + 5:.1f}" cy="{ly - 4:.1f}" r="5" fill="{lang_color(name)}"/>\n')
-        out.append(text(lx + 15, ly, label, 12, C_TEXT))
-        lx += wlab + 14
+        out.append(text(lx + 15, ly, label, 13, C_TEXT))
+        lx += wlab + 10
     h = int(ly + 24)
 
     save("profile_card.svg", svg_doc(h, "".join(out), f"{HANDLE} problem solving summary"))
@@ -318,8 +319,8 @@ def generate_profile_card(stats: dict):
 # ───────────────────────────── 2. 진행 그래프 ─────────────────────────────
 
 def generate_progress_graph(problems: list[dict]):
-    h = 340
-    ml, mr, mt, mb = 52, 28, 64, 44
+    h = 330
+    ml, mr, mt, mb = 48, 22, 60, 44
     pw, ph = W - ml - mr, h - mt - mb
 
     dates = [date.fromisoformat(p["date"]) for p in problems]
@@ -355,19 +356,19 @@ def generate_progress_graph(problems: list[dict]):
     def X(i): return ml + i / max(n - 1, 1) * pw
     def Y(v): return mt + ph - v / ymax * ph
 
-    out = [text(ml, 28, "Overall Progress", 17, C_ACCENT, "bold"),
-           text(ml + 170, 28, f"last {n} days" if n < WINDOW_DAYS else "last 12 months", 12, C_MUTED)]
+    out = [text(30, 28, "Overall Progress", 17, C_ACCENT, "bold"),
+           text(30 + 185, 28, f"last {n} days" if n < WINDOW_DAYS else "last 12 months", 12, C_MUTED)]
 
     lx = W - mr
     for pl in reversed(list(SOLUTION_ROOTS)):
-        out.append(text(lx, 28, pl, 12, C_TEXT, anchor="end"))
-        lx -= est_width(pl, 12) + 6
+        out.append(text(lx, 28, pl, 13, C_TEXT, anchor="end"))
+        lx -= est_width(pl, 13) + 6
         out.append(rect(lx - 10, 19, 10, 10, PLATFORM_COLOR[pl], rx=2))
         lx -= 24
 
     for t in ticks:
         out.append(line(ml, Y(t), ml + pw, Y(t), 0.25, dash="3 4"))
-        out.append(text(ml - 8, Y(t) + 4, t, 11, C_MUTED, anchor="end"))
+        out.append(text(ml - 8, Y(t) + 4, t, 12, C_MUTED, anchor="end"))
 
     # x 눈금: 짧은 기간은 주 단위, 긴 기간은 월 단위
     if n <= 75:
@@ -381,7 +382,7 @@ def generate_progress_graph(problems: list[dict]):
                 marks.append((i, label))
     for i, label in marks:
         out.append(line(X(i), mt + ph, X(i), mt + ph + 4, 0.5))
-        out.append(text(X(i), mt + ph + 18, label, 11, C_MUTED, anchor="middle"))
+        out.append(text(X(i), mt + ph + 19, label, 12, C_MUTED, anchor="middle"))
     out.append(line(ml, mt + ph, ml + pw, mt + ph, 0.5))
 
     def pts(vals):
@@ -406,21 +407,21 @@ def generate_progress_graph(problems: list[dict]):
 # ───────────────────────────── 3. 활동 히트맵 ─────────────────────────────
 
 def generate_heatmap(stats: dict):
-    cell, gap = 12, 3
-    step = cell + gap
-    ml, mt = 44, 62
+    ml, mt = 42, 62
+    step = (W - ml - 22) / 53
+    cell = step - 2.6
     sunday_offset = (TODAY.weekday() + 1) % 7                # 일요일=0
     first_sunday = TODAY - timedelta(days=sunday_offset + 52 * 7)
     cols = 53
-    h = mt + 7 * step + 46
+    h = int(mt + 7 * step + 40)
 
     counts = stats["day_counts"]
     in_year = sum(c for d, c in counts.items() if d >= first_sunday)
-    out = [text(ml, 28, "Activity", 17, C_ACCENT, "bold"),
-           text(ml + 100, 28, f"{in_year} solved in the last year", 12, C_MUTED)]
+    out = [text(30, 28, "Activity", 17, C_ACCENT, "bold"),
+           text(30 + 100, 28, f"{in_year} solved in the last year", 12, C_MUTED)]
 
     for r, label in ((1, "Mon"), (3, "Wed"), (5, "Fri")):
-        out.append(text(ml - 8, mt + r * step + cell - 2, label, 10, C_MUTED, anchor="end"))
+        out.append(text(ml - 8, mt + r * step + cell - 1, label, 11, C_MUTED, anchor="end"))
 
     last_month = None
     for c in range(cols):
@@ -438,39 +439,38 @@ def generate_heatmap(stats: dict):
         week_start = first_sunday + timedelta(days=c * 7)
         next_month_soon = c == 0 and (week_start + timedelta(days=21)).month != week_start.month
         if week_start.month != last_month and c < cols - 2 and not next_month_soon:
-            out.append(text(ml + c * step, mt - 10, week_start.strftime("%b"), 10, C_MUTED))
+            out.append(text(ml + c * step, mt - 10, week_start.strftime("%b"), 11, C_MUTED))
         last_month = week_start.month
 
     # 범례
     ly = mt + 7 * step + 26
-    lx = W - 28
-    out.append(text(lx, ly, "More", 10, C_MUTED, anchor="end"))
-    lx -= est_width("More", 10) + 6
+    lx = W - 22
+    out.append(text(lx, ly, "More", 11, C_MUTED, anchor="end"))
+    lx -= est_width("More", 11) + 6
     for op in (1.0, 0.85, 0.65, 0.40, None):
         lx -= cell
         out.append(rect(lx, ly - 10, cell, cell, C_ACCENT if op else C_LINE, rx=2, opacity=op or 0.18))
         lx -= 3
-    out.append(text(lx - 3, ly, "Less", 10, C_MUTED, anchor="end"))
+    out.append(text(lx - 3, ly, "Less", 11, C_MUTED, anchor="end"))
 
     save("activity_heatmap.svg", svg_doc(h, "".join(out), "Daily activity heatmap, last 12 months"))
 
 
 # ───────────────────────────── 4. 티어 · 분류 분포 ─────────────────────────────
 
-def bar_panel(x, y, title, rows, width, bar_color_fn, row_h=26) -> tuple[str, float]:
+def bar_panel(x, y, title, rows, width, bar_color_fn, label_w=84, row_h=27) -> tuple[str, float]:
     """rows: [(label, count)] → 가로 막대 패널. (svg, 사용한 높이) 반환."""
-    out = [text(x, y, title, 13, C_TEXT, "bold")]
+    out = [text(x, y, title, 14, C_TEXT, "bold")]
     top = y + 14
-    label_w = 92
     vmax = max((c for _, c in rows), default=1) or 1
     max_bar = width - label_w - 34
     for i, (label, count) in enumerate(rows):
         ry = top + i * row_h
-        out.append(text(x, ry + 14, label, 11, C_MUTED))
+        out.append(text(x, ry + 14, label, 12, C_MUTED))
         out.append(rect(x + label_w, ry + 3, max_bar, 14, C_LINE, rx=3, opacity=0.12))
         if count:
             out.append(rect(x + label_w, ry + 3, max(count / vmax * max_bar, 4), 14, bar_color_fn(label), rx=3))
-        out.append(text(x + label_w + max_bar + 8, ry + 14, count, 11, C_TEXT, "bold"))
+        out.append(text(x + label_w + max_bar + 8, ry + 14, count, 12, C_TEXT, "bold"))
     if not rows:
         out.append(text(x, top + 14, "no data yet", 11, C_MUTED))
     return "".join(out), 14 + max(len(rows), 1) * row_h
@@ -494,23 +494,26 @@ def generate_breakdown(stats: dict):
 
     tag_rows = list(stats["tags"][:8])
 
-    col_w = (W - 60) / 3
-    xs = [30, 30 + col_w, 30 + col_w * 2]
+    gap = 28
+    avail = W - 60 - gap * 2
+    widths = [avail * 0.31, avail * 0.25, avail * 0.44]
+    xs = [30, 30 + widths[0] + gap, 30 + widths[0] + widths[1] + gap * 2]
     y0 = 52
     parts, heights = [], []
-    for x, title, rows, fn in (
-        (xs[0], "Baekjoon tiers", boj_rows, lambda l: METAL_COLOR.get(l.split(" ")[0], METAL_COLOR["Unrated"])),
-        (xs[1] + 14, "Programmers levels", pgs_rows, lambda l: PLATFORM_COLOR["Programmers"]),
-        (xs[2] + 14, "Top tags", tag_rows, lambda l: C_ACCENT),
+    for x, w, title, rows, fn, lw in (
+        (xs[0], widths[0], "Baekjoon tiers", boj_rows,
+         lambda l: METAL_COLOR.get(l.split(" ")[0], METAL_COLOR["Unrated"]), 86),
+        (xs[1], widths[1], "Programmers levels", pgs_rows, lambda l: PLATFORM_COLOR["Programmers"], 40),
+        (xs[2], widths[2], "Top tags", tag_rows, lambda l: C_ACCENT, 100),
     ):
-        svg, used = bar_panel(x, y0, title, rows, col_w - 28, fn)
+        svg, used = bar_panel(x, y0, title, rows, w, fn, label_w=lw)
         parts.append(svg)
         heights.append(used)
 
-    h = int(y0 + max(heights) + 24)
+    h = int(y0 + max(heights) + 14)
     body = text(30, 28, "Breakdown", 17, C_ACCENT, "bold") + "".join(parts)
     for x in xs[1:]:
-        body += line(x, y0 - 14, x, h - 16, 0.3)
+        body += line(x - gap / 2, y0 - 14, x - gap / 2, h - 12, 0.3)
     save("breakdown.svg", svg_doc(h, body, "Tier, level and tag distribution"))
 
 
