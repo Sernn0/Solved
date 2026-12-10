@@ -1401,5 +1401,20 @@
    "Python"
   ],
   "files": 1
+ },
+ {
+  "platform": "Baekjoon",
+  "path": "백준/Bronze/2745. 진법 변환",
+  "tier": "Bronze II",
+  "tags": [
+   "구현",
+   "수학",
+   "문자열"
+  ],
+  "date": "2026-12-10",
+  "languages": [
+   "Python"
+  ],
+  "files": 1
  }
 ]
